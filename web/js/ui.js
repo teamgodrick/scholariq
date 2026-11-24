@@ -56,7 +56,7 @@ const BUSY = {
   "Quiz me on this": "Writing your quiz...", "Find deadline": "Reading message...", "Add task": "Adding...",
   "Build my plan": "Building your plan...", "Generate new cards": "Creating cards...", "Run health check": "Testing (about a minute)...",
   "Scan library folder": "Scanning...", "Generate my weekly review": "Writing your review...", "Summarise my week": "Reading your week...",
-  "Suggest a meal": "Thinking...", "Write my resume bullets": "Writing...", "Check my activity": "Checking GitHub...",
+  "Suggest a meal": "Thinking...",
   "Save check-in": "Saving...", "Load demo data": "Loading...", "Ask": "Thinking...",
 };
 

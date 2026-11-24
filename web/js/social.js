@@ -1,18 +1,4 @@
-import { fill, h, api, toast, head, card, field, btn, note, bars, when } from "./ui.js";
-
-export async function github(root) {
-  const out = h("div"), res = h("div");
-  fill(root, head("Code activity", "GitHub Sentinel watches your commits against project deadlines. Set your username in Settings."),
-    h("div", { class: "cols" },
-      card("Sentinel", btn("Check my activity", async () => {
-        const s = await api("/github/sentinel");
-        fill(out, s.warning ? h("div", { class: "banner late" }, s.warning) : h("div", { class: "banner" }, "No code warnings. Keep your rhythm."),
-          h("div", { class: "stats" }, [["Last push", s.last_push_days == null ? "n/a" : s.last_push_days + " d ago"], ["Commit streak", s.streak + " d"], ["Active days (7)", s.active_days_week]].map(([l, v]) => h("div", { class: "stat" }, h("b", {}, v), h("span", {}, l)))),
-          s.next_deadline ? note(`Next project deadline: ${s.next_deadline.title} on ${when(s.next_deadline.due_date)}`) : note("No project deadline in the next 3 weeks."),
-          ...s.repos.map((r) => h("p", { class: "small" }, `${r.name} ${r.language ? "(" + r.language + ")" : ""}: ${r.pushed_days_ago == null ? "n/a" : r.pushed_days_ago + " days ago"}`)));
-      }), out),
-      card("Resume and portfolio helper", note("The local AI writes resume bullets from your public repositories."), btn("Write my resume bullets", async () => { const r = await api("/github/resume", {}); fill(res, h("p", { style: "white-space:pre-wrap" }, r.text)); }), res)));
-}
+import { fill, h, api, head, card, field, btn, note, bars, when } from "./ui.js";
 
 export async function group(root) {
   const info = await api("/info"), posts = await api("/group"), me = (await api("/settings").catch(() => ({}))).display_name || "";

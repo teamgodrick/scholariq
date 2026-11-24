@@ -75,9 +75,6 @@ def alerts():
     n = life.nutrition()
     if n["glasses"] < 3 and datetime.now().hour >= 14:
         out.append({"level": "info", "page": "nutrition", "text": "Only a few glasses of water so far today."})
-    s = social.sentinel_cached()
-    if s and s.get("warning"):
-        out.append({"level": "high", "page": "github", "text": s["warning"]})
     order = {"high": 0, "warn": 1, "info": 2}
     return sorted(out, key=lambda a: order[a["level"]])
 
@@ -457,16 +454,6 @@ def settings(r):
 def settings_save(r):
     life.settings_save(r.body)
     return life.settings_all()
-
-
-@route("GET", "/api/github/sentinel")
-def sentinel(r):
-    return social.sentinel()
-
-
-@route("POST", "/api/github/resume")
-def resume(r):
-    return social.resume()
 
 
 @route("GET", "/api/group")

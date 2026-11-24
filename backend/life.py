@@ -280,7 +280,7 @@ STARTER = {
     "DSA": ["Arrays and strings", "Linked lists", "Stacks and queues", "Trees", "Graphs", "Sorting and searching", "Dynamic programming basics"],
     "Aptitude": ["Percentages and ratios", "Time and work", "Probability", "Data interpretation", "Logical reasoning"],
     "CS core": ["Operating systems basics", "DBMS and SQL", "Computer networks", "OOP concepts"],
-    "Career": ["Resume ready", "GitHub profile polished", "LinkedIn updated", "Two mock interviews"],
+    "Career": ["Resume ready", "LinkedIn updated", "Two mock interviews"],
 }
 
 
@@ -400,7 +400,7 @@ def meal_suggest():
 
 
 # ---------- Settings and sleep wind-down ----------
-KEYS = {"bedtime", "github_user", "display_name", "profile_description", "mess_menu", "chat_model", "embed_model", "vision_model", "ai_memory"}
+KEYS = {"bedtime", "display_name", "profile_description", "mess_menu", "chat_model", "embed_model", "vision_model", "ai_memory"}
 
 
 def settings_all():

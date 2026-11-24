@@ -42,6 +42,7 @@ def conn():
 def init():
     with closing(conn()) as c:
         c.executescript(SCHEMA)
+        c.execute("DELETE FROM settings WHERE key=?", ("github_user",))
         if "label" not in [r[1] for r in c.execute("PRAGMA table_info(chunks)")]:
             c.execute("ALTER TABLE chunks ADD COLUMN label TEXT")
         if "remaining_classes" not in [r[1] for r in c.execute("PRAGMA table_info(subjects)")]:

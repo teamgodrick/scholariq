@@ -1,90 +1,9 @@
-"""GitHub Sentinel, resume helper, study group board, mentor view, demo data."""
-import json
+"""Study group board, mentor view, and demo data."""
 import random
-import time
-import urllib.error
-import urllib.request
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime, timedelta
 
 import db
 import life
-import llm
-
-_cache = {}
-
-
-def _gh(path):
-    req = urllib.request.Request("https://api.github.com" + path,
-                                 headers={"User-Agent": "ScholarIQ", "Accept": "application/vnd.github+json"})
-    try:
-        with urllib.request.urlopen(req, timeout=15) as r:
-            return json.loads(r.read())
-    except urllib.error.HTTPError as e:
-        if e.code == 404:
-            raise ValueError("GitHub user not found. Check the username in Settings.")
-        if e.code in (403, 429):
-            raise ValueError("GitHub is rate-limiting this network. Try again in a few minutes.")
-        raise ValueError(f"GitHub error {e.code}.")
-    except Exception:
-        raise ValueError("Cannot reach GitHub. Check your internet connection.")
-
-
-def _user():
-    u = db.get_setting("github_user", "").strip()
-    if not u:
-        raise ValueError("Add your GitHub username in Settings first.")
-    return u
-
-
-def _age_days(iso):
-    return (datetime.now(timezone.utc).replace(tzinfo=None) - datetime.strptime(iso, "%Y-%m-%dT%H:%M:%SZ")).days
-
-
-def sentinel():
-    u = _user()
-    repos = _gh(f"/users/{u}/repos?sort=pushed&per_page=10")
-    events = _gh(f"/users/{u}/events/public?per_page=100")
-    push_days = {e["created_at"][:10] for e in events if e.get("type") == "PushEvent"}
-    streak, d = 0, date.today()
-    if d.isoformat() not in push_days:
-        d -= timedelta(days=1)
-    while d.isoformat() in push_days:
-        streak += 1
-        d -= timedelta(days=1)
-    week = {(date.today() - timedelta(days=i)).isoformat() for i in range(7)}
-    last_push = min((_age_days(r["pushed_at"]) for r in repos if r.get("pushed_at")), default=None)
-    soon = (date.today() + timedelta(days=21)).isoformat()
-    nxt = db.one("SELECT title, due_date FROM tasks WHERE done=0 AND type IN ('project','assignment') "
-                 "AND due_date<=? ORDER BY due_date LIMIT 1", (soon,))
-    warning = None
-    if nxt:
-        days_left = (date.fromisoformat(nxt["due_date"]) - date.today()).days
-        if days_left <= 7 and (last_push is None or last_push >= 2):
-            gap = "no pushes yet" if last_push is None else f"no push for {last_push} days"
-            warning = f"'{nxt['title']}' is due in {max(days_left, 0)} day(s) but you have {gap}. Commit something today."
-    res = {"user": u, "last_push_days": last_push, "streak": streak, "active_days_week": len(push_days & week),
-           "next_deadline": nxt, "warning": warning,
-           "repos": [{"name": r["name"], "language": r.get("language"), "pushed_days_ago":
-                      _age_days(r["pushed_at"]) if r.get("pushed_at") else None} for r in repos[:6]]}
-    _cache["sentinel"] = (time.time(), res)
-    return res
-
-
-def sentinel_cached():
-    t = _cache.get("sentinel")
-    return t[1] if t and time.time() - t[0] < 900 else None
-
-
-def resume():
-    u = _user()
-    repos = [r for r in _gh(f"/users/{u}/repos?sort=pushed&per_page=12") if not r.get("fork")][:6]
-    if not repos:
-        raise ValueError("No public repositories found to write about.")
-    lines = "\n".join(f"- {r['name']}: {r.get('description') or 'no description'} "
-                      f"({r.get('language') or 'n/a'}, {r.get('stargazers_count', 0)} stars)" for r in repos)
-    return {"text": llm.chat([{"role": "user", "content":
-            "Write 5 strong resume bullet points (action verb first, no made-up numbers) and a 2-line "
-            "portfolio summary for a student based on these GitHub projects:\n" + lines}])}
 
 
 def add_post(name, text):
