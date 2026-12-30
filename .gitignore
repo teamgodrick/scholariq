@@ -5,3 +5,5 @@ backend/uploads/
 backend/scholariq.db
 frontend/dist/
 .env
+/models/
+/cache/

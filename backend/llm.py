@@ -1,88 +1,148 @@
-"""Talks to LM Studio's local server using only Python's standard library.
-
-Models are chosen like this: environment variable, then the choice saved in Settings,
-then automatic detection from what LM Studio reports.
-"""
-import base64
+"""Runs ScholarIQ's private GGUF models through llama.cpp in this process."""
 import json
 import os
 import re
-import time
-import urllib.error
-import urllib.request
+import threading
 
 import db
 
-BASE = os.environ.get("LMSTUDIO_URL", "http://localhost:1234/v1")
-_cache = {"ids": [], "t": 0.0}
-VISION_HINTS = ("vl", "vision", "llava", "gemma-3", "gemma3", "gemma-4", "gemma4", "pixtral",
-                "minicpm-v", "qwen3.5", "qwen3-vl", "qwen2.5-vl", "idefics", "internvl", "ministral")
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+MODEL_DIR = os.path.abspath(os.environ.get("SCHOLARIQ_MODEL_DIR") or os.path.join(ROOT, "models"))
+CONTEXT_SIZE = max(2048, int(os.environ.get("SCHOLARIQ_CONTEXT_SIZE", "8192")))
+AGENT_SYSTEM = (
+    "You are ScholarIQ, a private student learning assistant running on the student's own computer. "
+    "Follow each feature's instructions and requested output format exactly. Use provided study material "
+    "as evidence, never invent citations, and distinguish general knowledge from the student's notes. "
+    "Be supportive and concise. For wellbeing topics, do not diagnose or give medical advice."
+)
+_lock = threading.RLock()
+_instances = {}
+_gpu_fallback = {}
+_DEFAULT_CHAT = "chat/Qwen3-4B-Q4_K_M.gguf"
+_DEFAULT_EMBED = "embedding/nomic-embed-text-v1.5.Q4_K_M.gguf"
 
 
 class LLMError(Exception):
     pass
 
 
-def _call(path, payload=None, timeout=900, _retry=True):
-    try:
-        return _call_once(path, payload, timeout)
-    except LLMError as e:
-        if _retry and "Cannot reach" in str(e):
-            time.sleep(1.5)  # one gentle retry for short hiccups
-            return _call_once(path, payload, timeout)
-        raise
-
-
-def _call_once(path, payload=None, timeout=900):
-    data = None if payload is None else json.dumps(payload).encode()
-    req = urllib.request.Request(BASE + path, data=data, headers={
-        "Content-Type": "application/json", "Authorization": "Bearer lm-studio"})
-    try:
-        with urllib.request.urlopen(req, timeout=timeout) as r:
-            return json.loads(r.read())
-    except urllib.error.HTTPError as e:
-        raise LLMError(f"LM Studio returned an error ({e.code}): {e.read()[:300].decode('utf-8', 'replace')}")
-    except Exception:
-        raise LLMError("Cannot reach LM Studio. Open LM Studio, load a model and turn the server on (port 1234).")
-
-
 def model_ids(refresh=False):
-    if refresh or not _cache["ids"] or time.time() - _cache["t"] > 20:
-        _cache["ids"] = [m["id"] for m in _call("/models", timeout=10).get("data", [])]
-        _cache["t"] = time.time()
-    return _cache["ids"]
+    del refresh
+    if not os.path.isdir(MODEL_DIR):
+        return []
+    found = []
+    for folder, _, files in os.walk(MODEL_DIR):
+        for name in sorted(files):
+            if name.lower().endswith(".gguf") and not name.lower().endswith(".part"):
+                path = os.path.relpath(os.path.join(folder, name), MODEL_DIR)
+                found.append(path.replace("\\", "/"))
+    return sorted(found)
 
 
-def _is_vision(model_id):
-    return any(h in model_id.lower() for h in VISION_HINTS)
+def _model_path(model_id):
+    if model_id not in model_ids():
+        return None
+    path = os.path.abspath(os.path.join(MODEL_DIR, *model_id.split("/")))
+    if os.path.commonpath((MODEL_DIR, path)) != MODEL_DIR:
+        return None
+    return path
 
 
 def pick(kind):
     ids = model_ids()
-    want = os.environ.get(kind.upper() + "_MODEL") or db.get_setting(kind + "_model", "")
-    if want and want in ids:
-        return want
-    plain = [i for i in ids if "embed" not in i.lower()]
-    if kind == "embed":
-        return next((i for i in ids if "embed" in i.lower()), None)
+    wanted = os.environ.get(kind.upper() + "_MODEL") or db.get_setting(kind + "_model", "")
+    if kind == "chat" and wanted in ids and "embed" not in wanted.lower():
+        return wanted
+    if kind == "embed" and wanted in ids and "embed" in wanted.lower():
+        return wanted
     if kind == "chat":
-        return plain[0] if plain else None
-    chat_model = pick("chat")
-    if chat_model and _is_vision(chat_model):
-        return chat_model
-    return next((i for i in plain if _is_vision(i)), None)
+        return _DEFAULT_CHAT if _DEFAULT_CHAT in ids else next((i for i in ids if "embed" not in i.lower()), None)
+    if kind == "embed":
+        return _DEFAULT_EMBED if _DEFAULT_EMBED in ids else next((i for i in ids if "embed" in i.lower()), None)
+    if kind == "vision":
+        return None
+    return None
+
+
+def _llama_class():
+    try:
+        from llama_cpp import Llama
+    except ImportError as e:
+        raise LLMError("The local AI runtime is not installed. Run ScholarIQ-Setup-Agent.bat.") from e
+    except OSError as e:
+        raise LLMError(f"The local AI runtime could not load its native libraries: {e}. Update the Intel graphics driver and rerun setup.") from e
+    return Llama
+
+
+def _load(kind):
+    model_id = pick(kind)
+    if not model_id:
+        if kind == "chat":
+            raise LLMError("No chat model is installed. Run ScholarIQ-Setup-Agent.bat to install the local starter models.")
+        if kind == "embed":
+            raise LLMError("No embedding model is installed. Run ScholarIQ-Setup-Agent.bat to install the local starter models.")
+        raise LLMError("No local vision model is installed.")
+    path = _model_path(model_id)
+    if path is None:
+        raise LLMError("The selected local model file is unavailable. Check AI model settings.")
+    with _lock:
+        cached = _instances.get(kind)
+        if cached and cached[0] == path:
+            return cached[1]
+        Llama = _llama_class()
+        options = {
+            "model_path": path,
+            "n_ctx": CONTEXT_SIZE if kind == "chat" else 1024,
+            "n_batch": 512 if kind == "chat" else 64,
+            "verbose": False,
+        }
+        if kind == "embed":
+            options["embedding"] = True
+        layers = int(os.environ.get("SCHOLARIQ_GPU_LAYERS", "-1"))
+        try:
+            model = Llama(n_gpu_layers=layers, **options)
+            _gpu_fallback.pop(kind, None)
+        except Exception as gpu_error:
+            if layers == 0:
+                raise LLMError(f"Could not load local model {os.path.basename(path)}: {gpu_error}") from gpu_error
+            print(f"  Local AI: GPU offload unavailable for {os.path.basename(path)}; retrying on CPU.")
+            try:
+                model = Llama(n_gpu_layers=0, **options)
+            except Exception as cpu_error:
+                raise LLMError(f"Could not load local model {os.path.basename(path)}: {cpu_error}") from cpu_error
+            _gpu_fallback[kind] = "GPU offload was unavailable; using CPU."
+        _instances[kind] = (path, model)
+        return model
 
 
 def status():
+    ids = model_ids()
+    chat_model = pick("chat")
     try:
-        ids = model_ids(refresh=True)
-        chat_m = pick("chat")
-        if not chat_m:
-            raise LLMError("No chat model found in LM Studio. Load your chat model.")
-        return {"ok": True, "chat": chat_m, "embed": pick("embed"), "embed_ready": bool(pick("embed")),
-                "vision": pick("vision"), "models": ids}
+        _llama_class()
+        if not chat_model:
+            raise LLMError("No chat model is installed. Run ScholarIQ-Setup-Agent.bat to install the local starter models.")
+        return {
+            "ok": True,
+            "chat": chat_model,
+            "embed": pick("embed"),
+            "embed_ready": bool(pick("embed")),
+            "vision": pick("vision"),
+            "models": ids,
+            "runtime": "llama.cpp",
+            "gpu_note": next(iter(_gpu_fallback.values()), ""),
+        }
     except LLMError as e:
-        return {"ok": False, "error": str(e), "models": []}
+        return {"ok": False, "error": str(e), "models": ids, "runtime": "llama.cpp"}
+
+
+def _messages(messages):
+    prepared = [dict(message) for message in messages]
+    if prepared and prepared[0].get("role") == "system":
+        prepared[0]["content"] = AGENT_SYSTEM + "\n\n" + str(prepared[0].get("content", ""))
+    else:
+        prepared.insert(0, {"role": "system", "content": AGENT_SYSTEM})
+    return prepared
 
 
 def _strip(text):
@@ -90,30 +150,30 @@ def _strip(text):
 
 
 def chat(messages, temperature=0.3):
-    m = pick("chat")
-    if not m:
-        raise LLMError("No chat model found in LM Studio. Load your chat model.")
-    out = _call("/chat/completions", {"model": m, "messages": messages, "temperature": temperature})
-    return _strip(out["choices"][0]["message"].get("content", ""))
+    model = _load("chat")
+    try:
+        with _lock:
+            out = model.create_chat_completion(messages=_messages(messages), temperature=temperature)
+        return _strip(out["choices"][0]["message"].get("content", ""))
+    except LLMError:
+        raise
+    except Exception as e:
+        raise LLMError(f"The local chat model failed: {e}") from e
 
 
 def embed(texts):
-    m = pick("embed")
-    if not m:
-        raise LLMError("No embedding model found. Load the nomic embedding model in LM Studio.")
-    out = _call("/embeddings", {"model": m, "input": texts})
-    return [d["embedding"] for d in sorted(out["data"], key=lambda d: d.get("index", 0))]
+    model = _load("embed")
+    try:
+        with _lock:
+            out = model.create_embedding(input=texts)
+        return [row["embedding"] for row in sorted(out["data"], key=lambda row: row.get("index", 0))]
+    except Exception as e:
+        raise LLMError(f"The local embedding model failed: {e}") from e
 
 
 def vision(prompt, image_bytes, mime="image/png"):
-    m = pick("vision")
-    if not m:
-        raise LLMError("No vision model found. In LM Studio download a model with the Vision tag "
-                       "(for example Qwen3-VL or Gemma) and pick it in Settings.")
-    url = f"data:{mime};base64,{base64.b64encode(image_bytes).decode()}"
-    out = _call("/chat/completions", {"model": m, "temperature": 0.1, "messages": [{"role": "user", "content": [
-        {"type": "text", "text": prompt}, {"type": "image_url", "image_url": {"url": url}}]}]})
-    return _strip(out["choices"][0]["message"].get("content", ""))
+    del prompt, image_bytes, mime
+    raise LLMError("No local vision model is installed. Text study features are ready; image understanding needs a separate vision model.")
 
 
 def parse_json(raw):
@@ -124,18 +184,17 @@ def parse_json(raw):
         pass
     starts = [i for i in (text.find("["), text.find("{")) if i != -1]
     if starts:
-        s = min(starts)
-        e = text.rfind("]" if text[s] == "[" else "}")
-        if e > s:
+        start = min(starts)
+        end = text.rfind("]" if text[start] == "[" else "}")
+        if end > start:
             try:
-                return json.loads(text[s:e + 1])
+                return json.loads(text[start:end + 1])
             except ValueError:
                 pass
     raise ValueError("The AI did not return valid data. Press the button again.")
 
 
 def chat_json(messages, temperature=0.3):
-    """Ask for JSON; if the model rambles or breaks the format, ask once more, strictly."""
     first = chat(messages, temperature)
     try:
         return parse_json(first)
@@ -147,8 +206,8 @@ def chat_json(messages, temperature=0.3):
 
 def _drop_think(pieces):
     open_tag, close_tag, buf, inside = "<think>", "</think>", "", False
-    for p in pieces:
-        buf += p
+    for piece in pieces:
+        buf += piece
         while True:
             if inside:
                 j = buf.find(close_tag)
@@ -172,34 +231,17 @@ def _drop_think(pieces):
 
 
 def chat_stream(messages, temperature=0.3):
-    """Yield the answer piece by piece, so the screen can show it as it is written."""
-    m = pick("chat")
-    if not m:
-        raise LLMError("No chat model found in LM Studio. Load your chat model.")
-    req = urllib.request.Request(BASE + "/chat/completions", data=json.dumps(
-        {"model": m, "messages": messages, "temperature": temperature, "stream": True}).encode(),
-        headers={"Content-Type": "application/json", "Authorization": "Bearer lm-studio"})
+    model = _load("chat")
 
     def raw():
         try:
-            with urllib.request.urlopen(req, timeout=900) as r:
-                for line in r:
-                    line = line.strip()
-                    if not line.startswith(b"data:"):
-                        continue
-                    body = line[5:].strip()
-                    if body == b"[DONE]":
-                        return
-                    try:
-                        delta = json.loads(body)["choices"][0].get("delta", {}).get("content")
-                    except (ValueError, KeyError, IndexError):
-                        continue
+            with _lock:
+                stream = model.create_chat_completion(messages=_messages(messages), temperature=temperature, stream=True)
+                for item in stream:
+                    delta = item["choices"][0].get("delta", {}).get("content")
                     if delta:
                         yield delta
-        except urllib.error.HTTPError as e:
-            raise LLMError(f"LM Studio returned an error ({e.code}): {e.read()[:300].decode('utf-8', 'replace')}")
-        except LLMError:
-            raise
-        except Exception:
-            raise LLMError("Cannot reach LM Studio. Open LM Studio, load a model and turn the server on (port 1234).")
+        except Exception as e:
+            raise LLMError(f"The local chat model failed: {e}") from e
+
     yield from _drop_think(raw())

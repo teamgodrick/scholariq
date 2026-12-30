@@ -1,7 +1,7 @@
 import { fill, h, api, upload, toast, head, card, field, btn, note } from "./ui.js";
 
 const chat = []; // conversation memory while the tab is open: {role, text, sources, fromNotes, q}
-const ACCEPT = ".pdf,.pptx,.docx,.txt,.md,.csv,.png,.jpg,.jpeg,.webp";
+const ACCEPT = ".pdf,.pptx,.docx,.txt,.md,.csv";
 
 function quizBox(items) {
   const box = h("div", { class: "msg ai" }, h("strong", {}, "Practice questions"));
@@ -129,7 +129,6 @@ export async function pilot(root) {
 export async function library(root) {
   const [docs, st] = await Promise.all([api("/docs"), api("/health")]);
   const file = h("input", { type: "file", multiple: true, accept: ACCEPT, hidden: true });
-  const vis = h("input", { type: "checkbox", style: "width:auto;margin-right:8px" });
   const out = h("div");
   const dir = h("input", { type: "file", multiple: true, webkitdirectory: true, hidden: true });
   const okExt = ACCEPT.split(",");
@@ -137,8 +136,8 @@ export async function library(root) {
     for (const f of files) {
       toast(`Reading ${f.name} locally...`);
       try {
-        const r = await upload(`/ingest?name=${encodeURIComponent(f.name)}&vision=${vis.checked ? 1 : 0}`, f);
-        toast(`${r.doc}: ${r.sections} sections${r.embedded ? "" : " (keyword search only, load the embedding model)"}`);
+        const r = await upload(`/ingest?name=${encodeURIComponent(f.name)}`, f);
+        toast(`${r.doc}: ${r.sections} sections${r.embedded ? "" : " (keyword search only; run ScholarIQ-Setup-Agent.bat for semantic search)"}`);
       } catch (e) { toast(`${f.name}: ${e.message}`, "err"); }
     }
     library(root);
@@ -147,8 +146,7 @@ export async function library(root) {
   dir.addEventListener("change", () => ingestAll(Array.from(dir.files).filter((f) => okExt.some((x) => f.name.toLowerCase().endsWith(x)))));
   fill(root, head("Knowledge library", "Feed ScholarIQ your slides, notes, books, flowcharts and handouts. It searches by keywords and by meaning."),
     h("div", { class: "cols" },
-      h("div", {}, card("Add files", note("PDF, PowerPoint, Word, TXT, Markdown, CSV and pictures (PNG, JPG). PowerPoint flowcharts are read from their arrows."),
-        h("label", {}, vis, "Also describe pictures and diagrams inside files (slower, needs a vision model)"),
+      h("div", {}, card("Add files", note("PDF, PowerPoint, Word, TXT, Markdown and CSV. PowerPoint flowchart arrows and speaker notes are included. Picture and diagram understanding is not included in the starter models."),
         h("div", { class: "btns" }, file, dir, btn("Choose files", async () => file.click()), btn("Choose a whole folder", async () => dir.click(), "ghost"),
           btn("Scan library folder", async () => {
             const r = await api("/library/scan", {});
@@ -161,7 +159,7 @@ export async function library(root) {
           h("div", { class: "grow" }, h("strong", {}, d.doc), h("span", { class: "muted small" }, `${d.sections} sections${d.keyword_only ? `, ${d.keyword_only} keyword-only` : ""}`)),
           btn("Remove", async () => { await api("/docs/delete", { doc: d.doc }); library(root); }, "ghost danger")))) : note("Nothing here yet. Add a file or scan the library folder."))),
       h("div", {}, card("AI status", st.ok ? [h("p", {}, `Chat model: ${st.chat}`), h("p", {}, `Embedding model: ${st.embed || "missing, search uses keywords only"}`),
-        h("p", {}, `Vision model: ${st.vision || "none, pictures cannot be read"}`), note("Choose different models in Settings.")] : h("p", { class: "bad" }, st.error)),
+        note("Chat and search run locally. Picture and diagram understanding needs a separate vision model, not included in this setup.")] : h("p", { class: "bad" }, st.error)),
         card("AI health check", note("ScholarIQ writes questions from random parts of your library and checks whether search finds the right source."),
           btn("Run health check", async () => {
             const r = await api("/ai/selftest", { n: 6 });

@@ -1,7 +1,7 @@
 """Turns many file types into plain text 'units' (pages, slides, sections) the AI can search.
 
 PDF, PowerPoint (text, tables, speaker notes and flowchart arrows), Word, TXT, Markdown, CSV,
-and pictures (flowcharts, slides, handwriting) when a vision model is available.
+and pictures when a caller provides image understanding.
 """
 import io
 import os
@@ -145,7 +145,7 @@ def read_file(name, data, describe=None):
     ext = os.path.splitext(name.lower())[1]
     if ext in IMG:
         if not describe:
-            raise ValueError("Pictures need a vision model. Tick the picture option and pick a vision model in Settings.")
+            raise ValueError("Picture files need a local vision model; one is not included in the starter setup.")
         return [("Image", describe(data, IMG[ext]))]
     reader = {".pdf": read_pdf, ".pptx": read_pptx, ".docx": read_docx}.get(ext)
     if ext not in SUPPORTED:
@@ -155,5 +155,5 @@ def read_file(name, data, describe=None):
     except (zipfile.BadZipFile, KeyError):
         raise ValueError("This file looks damaged or is not a real " + ext.upper().strip(".") + " file.")
     if not units:
-        raise ValueError("No readable text found. If this is a scanned file, upload it as pictures with a vision model.")
+        raise ValueError("No readable text found. Study-document OCR and image understanding are not included in the local starter setup.")
     return units

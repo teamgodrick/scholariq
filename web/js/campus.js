@@ -64,7 +64,7 @@ export async function attendance(root) {
       }));
   }) : [card(null, note("No subject attendance yet. Upload your current attendance report to get started."))];
   const importCard = card("Import current attendance", field("Attendance report PDF or image", reportFile),
-    note("The report is processed on this laptop with offline OCR—no LM Studio or cloud upload is needed. Check and correct every extracted value before importing."),
+    note("The report is processed on this laptop with offline OCR; no AI model or cloud upload is needed. Check and correct every extracted value before importing."),
     btn("Read attendance report", async () => {
       const selected = reportFile.files[0];
       if (!selected) throw new Error("Choose an attendance report first.");

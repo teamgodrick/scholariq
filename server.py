@@ -1,6 +1,7 @@
 """ScholarIQ: one program that serves the website and the AI backend.
 
-Double-click ScholarIQ.bat (or run: py server.py). Python 3.9 or newer, nothing to install.
+Double-click ScholarIQ.bat (or run: py server.py). Python 3.9 or newer.
+Run ScholarIQ-Setup-Agent.bat once to install the local model runtime and starter weights.
 """
 import json
 import mimetypes

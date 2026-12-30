@@ -14,8 +14,8 @@ export async function review(root) {
 
 export async function settings(root) {
   const [s, md, profile] = await Promise.all([api("/settings"), api("/models"), api("/profile")]);
-  const pickModel = (key, label) => { const sel = h("select", {}, [h("option", { value: "" }, "Automatic"), ...(md.models || []).map((id) => h("option", { value: id }, id))]); sel.value = s[key] || ""; return [sel, field(label, sel)]; };
-  const [chatSel, chatField] = pickModel("chat_model", "Chat model"), [embSel, embField] = pickModel("embed_model", "Embedding model (for search)"), [visSel, visField] = pickModel("vision_model", "Vision model (for pictures)");
+  const pickModel = (key, label, filter) => { const sel = h("select", {}, [h("option", { value: "" }, "Automatic"), ...(md.models || []).filter(filter).map((id) => h("option", { value: id }, id))]); sel.value = s[key] || ""; return [sel, field(label, sel)]; };
+  const [chatSel, chatField] = pickModel("chat_model", "Chat model", (id) => !id.toLowerCase().includes("embed")), [embSel, embField] = pickModel("embed_model", "Embedding model (for search)", (id) => id.toLowerCase().includes("embed"));
   const bed = h("input", { type: "time", value: s.bedtime || "23:00" });
   const memSel = h("select", {}, [["small", "Small: works with any model, best for 8 GB laptops"], ["medium", "Medium: models with 8k+ context"], ["large", "Large: models with 16k+ context"]].map(([v, l]) => h("option", { value: v }, l))); memSel.value = s.ai_memory || "small";
   const nm = h("input", { value: s.display_name, placeholder: "Your name" });
@@ -44,10 +44,10 @@ export async function settings(root) {
             profile.photo = "";
             toast("Profile picture removed.");
           }, "ghost danger") : null),
-        field("Bedtime (for the wind-down reminder)", bed), field("Mess menu", menu), h("h2", { style: "margin-top:18px" }, "AI models"), chatField, embField, visField, field("AI memory (how much of your notes and chat the AI reads at once)", memSel), note("Models you downloaded in LM Studio appear here. Automatic picks for you."),
-        btn("Save settings", async () => { await api("/settings", { display_name: nm.value, profile_description: description.value, bedtime: bed.value, mess_menu: menu.value, chat_model: chatSel.value, embed_model: embSel.value, vision_model: visSel.value, ai_memory: memSel.value }); toast("Saved."); })),
+        field("Bedtime (for the wind-down reminder)", bed), field("Mess menu", menu), h("h2", { style: "margin-top:18px" }, "Local AI models"), chatField, embField, field("AI memory (how much of your notes and chat the AI reads at once)", memSel), note("GGUF models in ScholarIQ's models folder appear here. Run ScholarIQ-Setup-Agent.bat to install the starter models; model files stay in the project folder on this drive."),
+        btn("Save settings", async () => { await api("/settings", { display_name: nm.value, profile_description: description.value, bedtime: bed.value, mess_menu: menu.value, chat_model: chatSel.value, embed_model: embSel.value, ai_memory: memSel.value }); toast("Saved."); })),
       h("div", {}, card("Demo data", note("Fills every page with a realistic sample student so you can try or present ScholarIQ. Your uploaded PDFs are kept."),
         h("div", { class: "btns" }, btn("Load demo data", async () => { if (confirm("Replace current data with demo data?")) { await api("/demo/seed", {}); toast("Demo data loaded."); location.hash = "#/today"; } }),
           btn("Clear all data", async () => { if (confirm("Delete tasks, habits and logs? This cannot be undone.")) { await api("/demo/reset", {}); toast("Cleared."); } }, "ghost danger"))),
-        card(null, h("div", { class: "hero" }, h("img", { src: "/img/logo.jpg", alt: "ScholarIQ" }), h("div", {}, h("h2", {}, "ScholarIQ"), h("p", { class: "muted" }, "Study. Plan. Thrive."), note("Runs on your laptop with a local model through LM Studio. No cloud, no data sharing."))))))); 
+        card(null, h("div", { class: "hero" }, h("img", { src: "/img/logo.jpg", alt: "ScholarIQ" }), h("div", {}, h("h2", {}, "ScholarIQ"), h("p", { class: "muted" }, "Study. Plan. Thrive."), note("Runs in-process on this laptop with llama.cpp. No AI API keys; your study data stays local.")))))));
 }

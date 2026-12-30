@@ -246,6 +246,7 @@ HYBRID = ("You are Prof. Pilot, a friendly expert tutor inside ScholarIQ. You re
           "the notes say something they do not. 4) Explain step by step with a short example when it helps. Stay focused.")
 STRICT = ("You are Prof. Pilot, a study assistant. Answer ONLY from the CONTEXT taken from the student's notes and cite sources like "
           "(Slide 4, deck.pptx). If the answer is not in the context, say you could not find it in their material.")
+_CITATION = re.compile(r"\((?:Page|Slide|Section|Part)\s+[^(),\n]+,\s*[^()\n]+\)", re.I)
 
 
 def budget():
@@ -291,6 +292,9 @@ def prepare(question, history=None, mode="hybrid", docs=None):
     hits = hits[:len(parts)]
     context = "\n\n".join(parts) or "(the library is empty)"
     system = STRICT if mode == "notes" else HYBRID
+    if hits:
+        citations = ", ".join(f"({h['label']}, {h['doc']})" for h in hits)
+        system += "\nUse only these exact source citations; do not make up other citation names: " + citations
     if summary:
         system += "\nEarlier in this conversation: " + summary
     msgs = [{"role": "system", "content": system}] + recent_msgs
@@ -299,8 +303,11 @@ def prepare(question, history=None, mode="hybrid", docs=None):
 
 
 def _finish(reply, hits):
-    from_notes = bool(hits) and not reply.strip().lower().startswith("not in your notes")
-    return {"answer": reply, "from_notes": from_notes,
+    allowed = {f"({h['label']}, {h['doc']})" for h in hits}
+    answer = _CITATION.sub(lambda match: match.group(0) if match.group(0) in allowed else "", reply)
+    answer = re.sub(r"[ \t]+([.,!?;:])", r"\1", re.sub(r"[ \t]{2,}", " ", answer)).strip()
+    from_notes = bool(hits) and not answer.lower().startswith("not in your notes")
+    return {"answer": answer, "from_notes": from_notes,
             "sources": [{"doc": h["doc"], "label": h["label"], "snippet": h["text"][:220]} for h in hits] if from_notes else []}
 
 
