@@ -59,7 +59,7 @@ async function pollEngine() {
   try {
     const s = await api("/health");
     dot.className = "dot " + (s.ok ? "on" : "off");
-    txt.textContent = s.ok ? `Local AI online: ${s.chat}${s.embed_ready ? "" : " (embedding model missing)"}` : s.error;
+    txt.textContent = s.ok ? "ScholarIQ Intelligence" : s.error;
   } catch { dot.className = "dot off"; txt.textContent = "ScholarIQ is not running."; }
   document.getElementById("engine").setAttribute("title", txt.textContent);
 }
