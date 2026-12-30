@@ -115,6 +115,29 @@ button { font: inherit; }
 .bcol { flex: 1; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; height: 100%; gap: 4px; }
 .bfill { width: 100%; max-width: 38px; background: linear-gradient(180deg, var(--lav), var(--violet)); border-radius: 6px 6px 2px 2px; min-height: 2px; }
 .timer { font-size: 84px; font-weight: 700; text-align: center; letter-spacing: .02em; color: var(--lav); text-shadow: 0 0 40px var(--glow); }
+.focus-clock-picker { max-width: 340px; margin: 4px auto 16px; }
+.focus-clock-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.focus-clock-tab { border: 1px solid var(--line); border-radius: 9px; background: rgba(8, 6, 14, .8); color: var(--muted); padding: 7px 12px; font: inherit; cursor: pointer; transition: background .18s ease, color .18s ease, border-color .18s ease, box-shadow .18s ease; }
+.focus-clock-tab:hover, .focus-clock-tab.active { color: #fff; background: rgba(124, 58, 237, .24); border-color: var(--violet2); box-shadow: 0 0 16px rgba(139, 92, 246, .14); }
+.focus-clock-face { position: relative; width: min(100%, 256px); aspect-ratio: 1; margin: 13px auto 16px; border: 1px solid rgba(176, 139, 255, .3); border-radius: 50%; background: radial-gradient(circle, rgba(39, 25, 63, .98), rgba(13, 9, 23, .98) 72%); box-shadow: inset 0 0 30px rgba(124, 58, 237, .18), 0 0 25px rgba(124, 58, 237, .12); }
+.focus-clock-face::before { content: ""; position: absolute; inset: 10%; border: 1px dashed rgba(176, 139, 255, .2); border-radius: 50%; pointer-events: none; }
+.focus-clock-choice { position: absolute; z-index: 2; width: 38px; height: 38px; padding: 0; transform: translate(-50%, -50%); border: 1px solid transparent; border-radius: 50%; background: transparent; color: var(--muted); font: inherit; font-size: 12px; cursor: pointer; transition: color .16s ease, background .16s ease, border-color .16s ease, box-shadow .16s ease; }
+.focus-clock-choice[hidden] { display: none; }
+.focus-clock-choice:hover, .focus-clock-choice.active { color: #fff; background: linear-gradient(145deg, #8b50ed, #6831c9); border-color: rgba(220, 203, 255, .6); box-shadow: 0 0 18px var(--glow); }
+.focus-clock-hand { position: absolute; z-index: 0; left: 50%; bottom: 50%; width: 2px; height: 30%; transform-origin: 50% 100%; border-radius: 4px; background: linear-gradient(var(--lav), var(--violet2)); box-shadow: 0 0 10px var(--glow); transition: transform .2s ease; }
+.focus-clock-center { position: absolute; inset: 36%; z-index: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; border: 1px solid rgba(176, 139, 255, .25); border-radius: 50%; background: radial-gradient(circle, #1d1430, #100b1b); box-shadow: 0 0 18px rgba(124, 58, 237, .16); pointer-events: none; }
+.focus-clock-center strong { color: var(--lav); font-size: 22px; line-height: 1.1; }
+.focus-clock-center span { color: var(--muted); font-size: 10px; letter-spacing: .12em; text-transform: uppercase; }
+.focus-duration-adjust { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.focus-adjust-unit { display: grid; grid-template-columns: 34px minmax(0, 1fr) 34px; align-items: center; gap: 5px; padding: 5px; border: 1px solid var(--line); border-radius: 11px; background: rgba(8, 6, 14, .55); text-align: center; }
+.focus-adjust-unit > div { display: flex; align-items: baseline; justify-content: center; gap: 3px; }
+.focus-adjust-unit strong { color: var(--lav); font-size: 18px; }
+.focus-adjust-unit span { color: var(--muted); font-size: 11px; }
+.focus-step { width: 32px; height: 32px; padding: 0; border: 1px solid var(--line); border-radius: 9px; background: var(--panel2); color: var(--lav); font: inherit; font-size: 18px; cursor: pointer; }
+.focus-step:hover:not(:disabled) { border-color: var(--violet2); color: #fff; box-shadow: 0 0 12px var(--glow); }
+.focus-step:disabled { opacity: .4; cursor: not-allowed; }
+.focus-duration-summary { margin: 10px 0 0; color: var(--lav); font-size: 13px; font-weight: 650; text-align: center; }
+.focus-total { margin: 8px 0 12px; font-size: 13px; }
 .center { text-align: center; } .btns { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
 .dots { display: flex; gap: 4px; } .dots i { width: 14px; height: 14px; border-radius: 4px; background: #08050f; border: 1px solid var(--line); } .dots i.on { background: var(--violet2); border-color: var(--violet2); }
 .docpick { margin-top: 10px; }

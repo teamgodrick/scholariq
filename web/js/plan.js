@@ -83,11 +83,89 @@ export async function focus(root) {
   const stats = await api("/focus");
   const TIPS = ["Stand up and stretch your arms overhead for 20 seconds.", "Roll your shoulders back 10 times.",
     "Look at something 20 feet away for 20 seconds.", "Drink some water.", "Fix your posture: feet flat, back straight, screen at eye level."];
-  let mode = "work", workMin = 25, left = 25 * 60, endAt = 0, sessions = 0, running = false, lastEye = -1;
+  const maxFocusMinutes = Math.floor(Number.MAX_SAFE_INTEGER / 60);
+  const maxHours = Math.floor((maxFocusMinutes - 59) / 60);
+  let mode = "work", workMinutes = 25, left = 25 * 60, lastTickAt = 0, sessions = 0, running = false, lastEye = -1;
+  let hours = 0, minutes = 25, activeUnit = "minutes";
   const disp = h("div", { class: "timer" }), hint = h("p", { class: "muted center" });
-  const label = h("input", { value: "Study" }), mins = h("input", { type: "number", min: 5, max: 90, value: 25 });
+  const label = h("input", { value: "Study" });
   const total = h("strong", {}, stats.today + " min today"), chart = h("div");
-  const fmt = (s) => `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
+  const fmt = (s) => {
+    const hh = Math.floor(s / 3600), mm = Math.floor(s / 60) % 60, ss = s % 60;
+    return hh ? `${String(hh).padStart(2, "0")}:${String(mm).padStart(2, "0")}:${String(ss).padStart(2, "0")}` :
+      `${String(mm).padStart(2, "0")}:${String(ss).padStart(2, "0")}`;
+  };
+  const formatMinutes = (value) => `${Math.floor(value / 60)}h ${value % 60}m`;
+  const selectedMinutes = () => hours * 60 + minutes;
+  const durationSummary = h("p", { class: "focus-duration-summary", "aria-live": "polite" });
+  const clockValue = h("strong", {});
+  const clockUnit = h("span", {});
+  const clockCenter = h("div", { class: "focus-clock-center", "aria-hidden": "true" }, clockValue, clockUnit);
+  const clockHand = h("span", { class: "focus-clock-hand", "aria-hidden": "true" });
+  const hourChoices = [], minuteChoices = [];
+  function makeChoice(value, unit, index) {
+    const angle = (index * 30 - 90) * Math.PI / 180;
+    const style = `left:${(50 + 38 * Math.cos(angle)).toFixed(2)}%;top:${(50 + 38 * Math.sin(angle)).toFixed(2)}%`;
+    const text = unit === "hours" ? String(value) : String(value).padStart(2, "0");
+    const choice = h("button", {
+      class: "focus-clock-choice", type: "button", style, hidden: true,
+      "aria-label": `Set ${unit} to ${value}`,
+      onclick: () => { if (unit === "hours") hours = value; else minutes = value; updatePicker(); },
+    }, text);
+    (unit === "hours" ? hourChoices : minuteChoices).push({ element: choice, value });
+    return choice;
+  }
+  const clockFace = h("div", { class: "focus-clock-face", role: "group", "aria-label": "Focus duration clock" },
+    ...Array.from({ length: 12 }, (_, i) => makeChoice(i === 0 ? 12 : i, "hours", i)),
+    ...Array.from({ length: 12 }, (_, i) => makeChoice(i * 5, "minutes", i)),
+    clockHand, clockCenter);
+  const hourTab = h("button", { class: "focus-clock-tab", type: "button", "aria-pressed": "false",
+    onclick: () => { activeUnit = "hours"; updatePicker(); } }, "Hours");
+  const minuteTab = h("button", { class: "focus-clock-tab", type: "button", "aria-pressed": "true",
+    onclick: () => { activeUnit = "minutes"; updatePicker(); } }, "Minutes");
+  const hourReadout = h("strong", {}), minuteReadout = h("strong", {});
+  const minusHour = h("button", { class: "focus-step", type: "button", "aria-label": "Decrease hours",
+    onclick: () => { if (hours > 0) hours--; updatePicker(); } }, "−");
+  const plusHour = h("button", { class: "focus-step", type: "button", "aria-label": "Increase hours",
+    onclick: () => { if (hours < maxHours) hours++; updatePicker(); } }, "+");
+  const minusMinute = h("button", { class: "focus-step", type: "button", "aria-label": "Decrease minutes",
+    onclick: () => { if (selectedMinutes() > 0) { const next = selectedMinutes() - 1; hours = Math.floor(next / 60); minutes = next % 60; } updatePicker(); } }, "−");
+  const plusMinute = h("button", { class: "focus-step", type: "button", "aria-label": "Increase minutes",
+    onclick: () => { if (selectedMinutes() < maxFocusMinutes) { const next = selectedMinutes() + 1; hours = Math.floor(next / 60); minutes = next % 60; } updatePicker(); } }, "+");
+  function updatePicker() {
+    hourReadout.textContent = String(hours);
+    minuteReadout.textContent = String(minutes).padStart(2, "0");
+    const duration = selectedMinutes();
+    durationSummary.textContent = `Selected focus time: ${formatMinutes(duration)}`;
+    clockValue.textContent = activeUnit === "hours" ? String(hours) : String(minutes).padStart(2, "0");
+    clockUnit.textContent = activeUnit === "hours" ? (hours === 1 ? "hour" : "hours") : "minutes";
+    const angle = activeUnit === "hours" ? (hours % 12) * 30 : minutes * 6;
+    clockHand.style.transform = `rotate(${angle}deg)`;
+    for (const [unit, tab] of [["hours", hourTab], ["minutes", minuteTab]]) {
+      const selected = activeUnit === unit;
+      tab.className = "focus-clock-tab" + (selected ? " active" : "");
+      tab.setAttribute("aria-pressed", String(selected));
+    }
+    for (const [unit, choices, current] of [["hours", hourChoices, hours], ["minutes", minuteChoices, minutes]]) {
+      for (const choice of choices) {
+        choice.element.hidden = activeUnit !== unit;
+        choice.element.className = "focus-clock-choice" + (choice.value === current ? " active" : "");
+        choice.element.setAttribute("aria-pressed", String(choice.value === current));
+      }
+    }
+    minusHour.disabled = hours === 0;
+    plusHour.disabled = hours >= maxHours;
+    minusMinute.disabled = duration === 0;
+    plusMinute.disabled = duration >= maxFocusMinutes;
+    if (!running && mode === "work" && left === workMinutes * 60) disp.textContent = fmt(duration * 60);
+  }
+  updatePicker();
+  const drawChart = (st) => {
+    fill(chart, bars(st.days.map((x) => ({ value: x.minutes, label: when(x.day), title: formatMinutes(x.minutes) })),
+      Math.max(30, ...st.days.map((x) => x.minutes))));
+    total.textContent = `${formatMinutes(st.today)} today, ${formatMinutes(st.week)} this week`;
+  };
+  drawChart(stats);
   const paint = () => {
     disp.textContent = fmt(left);
     hint.textContent = mode === "work" ? "Focus time. Phone away, one task only." : "Break time. " + TIPS[sessions % TIPS.length];
@@ -95,31 +173,47 @@ export async function focus(root) {
   };
   const beep = () => { try { const a = new AudioContext(), o = a.createOscillator(); o.connect(a.destination); o.frequency.value = 660; o.start(); setTimeout(() => { o.stop(); a.close(); }, 350); } catch { /* no sound */ } };
   const stop = () => { clearInterval(window.__sqTimer); running = false; };
-  const drawChart = (st) => { fill(chart, bars(st.days.map((x) => ({ value: x.minutes, label: when(x.day), title: x.minutes + " min" })), Math.max(30, ...st.days.map((x) => x.minutes)))); total.textContent = st.today + " min today, " + st.week + " this week"; };
-  drawChart(stats);
   async function tick() {
-    left = Math.max(0, Math.round((endAt - Date.now()) / 1000));
-    const elapsed = workMin * 60 - left;
+    const now = Date.now(), elapsedSeconds = Math.floor((now - lastTickAt) / 1000);
+    if (elapsedSeconds > 0) { left = Math.max(0, left - elapsedSeconds); lastTickAt += elapsedSeconds * 1000; }
+    const elapsed = workMinutes * 60 - left;
     if (mode === "work" && elapsed > 0 && elapsed % 1200 === 0 && elapsed !== lastEye) { lastEye = elapsed; toast("20-20-20 rule: look 20 feet away for 20 seconds."); }
     paint();
     if (left > 0) return;
     stop(); beep();
     if (mode === "work") {
-      sessions++; await api("/focus", { minutes: workMin, label: label.value || "Study" });
+      sessions++; await api("/focus", { minutes: workMinutes, label: label.value || "Study" });
       drawChart(await api("/focus")); mode = "break"; left = (sessions % 4 === 0 ? 15 : 5) * 60; toast("Session logged. Take a break.");
-    } else { mode = "work"; left = workMin * 60; toast("Break over. Ready for the next session?"); }
+    } else { mode = "work"; left = workMinutes * 60; toast("Break over. Ready for the next session?"); }
     paint();
   }
   const startBtn = btn("Start", async () => {
     if (running) { stop(); startBtn.textContent = "Resume"; return; }
-    if (mode === "work" && left === workMin * 60) workMin = Math.max(5, Math.min(90, Number(mins.value) || 25)), left = workMin * 60;
-    endAt = Date.now() + left * 1000; running = true; startBtn.textContent = "Pause";
+    if (mode === "work" && left === workMinutes * 60) {
+      const duration = selectedMinutes();
+      if (!Number.isSafeInteger(duration) || duration < 1) { toast("Choose a focus duration of at least 1 minute.", "err"); return; }
+      workMinutes = duration; left = workMinutes * 60;
+    }
+    lastTickAt = Date.now(); running = true; startBtn.textContent = "Pause"; paint();
     window.__sqTimer = setInterval(() => tick().catch(() => {}), 500);
   });
   fill(root, head("Focus mode", "Pomodoro sessions with eye-rest, stretch and posture reminders."),
     h("div", { class: "cols" },
       card(null, disp, hint, h("div", { class: "btns", style: "justify-content:center;margin-top:14px" }, startBtn,
-        btn("Reset", async () => { stop(); mode = "work"; left = workMin * 60; startBtn.textContent = "Start"; paint(); }, "ghost"))),
-      card("Session setup", field("What are you studying?", label), field("Focus minutes", mins), h("p", {}, total), chart)));
+        btn("Reset", async () => {
+          stop(); mode = "work";
+          const duration = selectedMinutes();
+          if (Number.isSafeInteger(duration) && duration > 0) workMinutes = duration;
+          left = workMinutes * 60; startBtn.textContent = "Start"; paint();
+        }, "ghost"))),
+      card("Session setup", field("What are you studying?", label),
+        h("div", { class: "focus-clock-picker" },
+          h("div", { class: "focus-clock-tabs", role: "group", "aria-label": "Choose hours or minutes" }, hourTab, minuteTab),
+          clockFace,
+          h("div", { class: "focus-duration-adjust" },
+            h("div", { class: "focus-adjust-unit" }, minusHour, h("div", {}, hourReadout, h("span", {}, "h")), plusHour),
+            h("div", { class: "focus-adjust-unit" }, minusMinute, h("div", {}, minuteReadout, h("span", {}, "m")), plusMinute)),
+          durationSummary),
+        h("p", { class: "focus-total" }, total), chart)));
   paint();
 }
