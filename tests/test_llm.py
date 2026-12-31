@@ -82,14 +82,24 @@ class LocalAgentTests(unittest.TestCase):
         with patch.object(llm, "_load", return_value=FakeModel()):
             self.assertEqual("".join(llm.chat_stream([{"role": "user", "content": "Explain."}])), "visible answer")
 
-    def test_prof_pilot_removes_citations_not_in_retrieved_sources(self):
+    def test_prof_pilot_keeps_page_references_out_of_answer_body(self):
         hits = [{"label": "Part 1", "doc": "notes.txt", "text": "Chlorophyll absorbs light."}]
         result = rag._finish(
-            "Chlorophyll absorbs light (Part 1, notes.txt). A made-up citation (Slide 4, deck.pptx).",
+            "Blackbody radiation is important (Page 7–8). It appears in notes (Page 8, notes.txt). "
+            "The same topic is in another source (Slide 4, deck.pptx).",
             hits)
-        self.assertEqual(result["answer"], "Chlorophyll absorbs light (Part 1, notes.txt). A made-up citation.")
+        self.assertEqual(result["answer"], "Blackbody radiation is important. It appears in notes. The same topic is in another source.")
         self.assertTrue(result["from_notes"])
         self.assertEqual(len(result["sources"]), 1)
+
+    def test_prof_pilot_prompt_requests_markdown_and_separate_sources(self):
+        hits = [{"id": 1, "label": "Page 3", "doc": "notes.pdf", "text": "Atoms have discrete energy levels."}]
+        with patch.object(rag, "budget", return_value={"k": 1, "ctx": 1000}), \
+             patch.object(rag, "_memory", return_value=("", [], [])), \
+             patch.object(rag, "retrieve", return_value=hits):
+            messages, _, _ = rag.prepare("Explain atomic energy levels.")
+        self.assertIn("Do not mention page numbers or include inline source citations", messages[0]["content"])
+        self.assertIn("**bold** key terms", messages[0]["content"])
 
 
 if __name__ == "__main__":

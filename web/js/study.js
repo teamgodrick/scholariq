@@ -12,6 +12,50 @@ function quizBox(items) {
   return box;
 }
 
+function inlineAnswer(text) {
+  return String(text).split(/(\*\*[^*]+\*\*)/g).map((part) =>
+    part.startsWith("**") && part.endsWith("**")
+      ? h("strong", {}, part.slice(2, -2))
+      : part.replace(/\*\*/g, ""));
+}
+
+function formatAnswer(text) {
+  const box = h("div", { class: "answer-content" });
+  const lines = String(text || "").replace(/\r\n?/g, "\n").split("\n");
+  let paragraph = [], list = null, listType = "";
+  const flushParagraph = () => {
+    if (paragraph.length) box.append(h("p", {}, inlineAnswer(paragraph.join(" "))));
+    paragraph = [];
+  };
+  for (const line of lines) {
+    const trimmed = line.trim();
+    if (!trimmed) { flushParagraph(); list = null; listType = ""; continue; }
+    const heading = trimmed.match(/^(#{1,3})\s+(.+)$/);
+    if (heading) {
+      flushParagraph(); list = null; listType = "";
+      box.append(h(`h${Number(heading[1].length) + 2}`, {}, inlineAnswer(heading[2])));
+      continue;
+    }
+    const ordered = trimmed.match(/^(\d+)[.)]\s+(.+)$/);
+    const unordered = trimmed.match(/^[-*]\s+(.+)$/);
+    if (ordered || unordered) {
+      flushParagraph();
+      const nextType = ordered ? "ol" : "ul";
+      if (!list || listType !== nextType) {
+        list = h(nextType, { class: "answer-list" });
+        listType = nextType;
+        box.append(list);
+      }
+      list.append(h("li", ordered ? { value: Number(ordered[1]) } : {}, inlineAnswer(ordered ? ordered[2] : unordered[1])));
+      continue;
+    }
+    list = null; listType = "";
+    paragraph.push(trimmed);
+  }
+  flushParagraph();
+  return box;
+}
+
 let picked = null; // null means every document; otherwise the names of the documents to use
 
 function docPicker(docs) {
@@ -64,7 +108,7 @@ async function streamAnswer(payload, el) {
       buf = buf.slice(nl + 1);
       if (!line) continue;
       const ev = JSON.parse(line);
-      if (ev.type === "token") { text += ev.t; el.textContent = text; }
+      if (ev.type === "token") { text += ev.t; fill(el, formatAnswer(text)); }
       else if (ev.type === "error") throw new Error(ev.detail);
       else if (ev.type === "done") done = ev;
     }
@@ -84,18 +128,28 @@ export async function pilot(root) {
     modeBtn.textContent = mode === "hybrid" ? "Mode: notes + general knowledge" : "Mode: notes only";
   }, "ghost");
   const show = (m) => {
-    const el = h("div", { class: "msg " + (m.role === "user" ? "user" : "ai") }, m.text);
+    const el = h("div", { class: "msg " + (m.role === "user" ? "user" : "ai") });
+    if (m.role === "user") el.textContent = m.text;
+    else el.append(formatAnswer(m.text));
     if (m.role === "ai") {
-      if (m.note) el.append(h("div", {}, h("span", { class: "chip" }, m.note)));
-      if (m.fromNotes === false) el.append(h("div", {}, h("span", { class: "chip" }, "General knowledge, not from your notes")));
-      (m.sources || []).forEach((s) => el.append(h("span", { class: "chip", title: s.snippet }, `${s.label}, ${s.doc}`)));
-      if (m.sources && m.sources.length) el.append(h("div", {}, btn("Quiz me on this", async () => {
-        const wait = h("div", { class: "msg ai" }, h("span", { class: "spinner" }), " Writing practice questions from your notes... this can take a moment.");
-        thread.append(wait);
-        if (wait.scrollIntoView) wait.scrollIntoView();
-        try { const z = await api("/quiz", { topic: m.q, n: 5, docs: picked }); wait.remove(); thread.append(quizBox(z.items)); }
-        catch (e) { wait.remove(); throw e; }
-      }, "ghost")));
+      if (m.note || m.fromNotes === false) {
+        el.append(h("div", { class: "answer-meta" },
+          m.note ? h("span", { class: "chip" }, m.note) : null,
+          m.fromNotes === false ? h("span", { class: "chip" }, "General knowledge, not from your notes") : null));
+      }
+      if (m.sources && m.sources.length) {
+        el.append(h("div", { class: "answer-sources" },
+          h("span", { class: "answer-sources-label" }, "Sources"),
+          h("div", { class: "answer-source-list" }, m.sources.map((s) =>
+            h("span", { class: "chip", title: s.snippet }, `${s.label}, ${s.doc}`)))));
+        el.append(h("div", { class: "answer-actions" }, btn("Quiz me on this", async () => {
+          const wait = h("div", { class: "msg ai" }, h("span", { class: "spinner" }), " Writing practice questions from your notes... this can take a moment.");
+          thread.append(wait);
+          if (wait.scrollIntoView) wait.scrollIntoView();
+          try { const z = await api("/quiz", { topic: m.q, n: 5, docs: picked }); wait.remove(); thread.append(quizBox(z.items)); }
+          catch (e) { wait.remove(); throw e; }
+        }, "ghost")));
+      }
     }
     thread.append(el);
   };

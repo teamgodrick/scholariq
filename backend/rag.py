@@ -240,13 +240,17 @@ def pick(topic, k, exclude, docs=None):
 
 # ---------- answering ----------
 HYBRID = ("You are Prof. Pilot, a friendly expert tutor inside ScholarIQ. You receive CONTEXT taken from the student's own "
-          "library. Rules: 1) If the context answers the question, answer from it and cite like (Slide 4, deck.pptx) or "
-          "(Page 3, notes.pdf). 2) If the context is missing or covers only part of it, still help: give a correct answer from "
-          "your own knowledge and start that part with 'Not in your notes, but generally:'. 3) Never invent a citation or claim "
-          "the notes say something they do not. 4) Explain step by step with a short example when it helps. Stay focused.")
-STRICT = ("You are Prof. Pilot, a study assistant. Answer ONLY from the CONTEXT taken from the student's notes and cite sources like "
-          "(Slide 4, deck.pptx). If the answer is not in the context, say you could not find it in their material.")
+          "library. Use the context first; if it is missing or covers only part of the question, still help with general knowledge "
+          "and clearly introduce that part with 'Not in your notes, but generally:'. Never claim the notes say something they do "
+          "not. Do not mention page numbers or include inline source citations; the interface lists sources separately. Use clean "
+          "Markdown with concise paragraphs, useful headings or lists, and **bold** key terms. Explain step by step with a short "
+          "example when it helps. Stay focused.")
+STRICT = ("You are Prof. Pilot, a study assistant. Answer ONLY from the CONTEXT taken from the student's notes. If the answer is "
+          "not in the context, say you could not find it in their material. Do not mention page numbers or include inline source "
+          "citations; the interface lists sources separately. Use clean Markdown with concise paragraphs, useful headings or lists, "
+          "and **bold** key terms.")
 _CITATION = re.compile(r"\((?:Page|Slide|Section|Part)\s+[^(),\n]+,\s*[^()\n]+\)", re.I)
+_PAGE_REFERENCE = re.compile(r"\(?\bpages?\s+\d+(?:\s*[-–—,]\s*\d+)*(?:\s*[-–—]\s*\d+)?\)?", re.I)
 
 
 def budget():
@@ -292,9 +296,6 @@ def prepare(question, history=None, mode="hybrid", docs=None):
     hits = hits[:len(parts)]
     context = "\n\n".join(parts) or "(the library is empty)"
     system = STRICT if mode == "notes" else HYBRID
-    if hits:
-        citations = ", ".join(f"({h['label']}, {h['doc']})" for h in hits)
-        system += "\nUse only these exact source citations; do not make up other citation names: " + citations
     if summary:
         system += "\nEarlier in this conversation: " + summary
     msgs = [{"role": "system", "content": system}] + recent_msgs
@@ -303,8 +304,9 @@ def prepare(question, history=None, mode="hybrid", docs=None):
 
 
 def _finish(reply, hits):
-    allowed = {f"({h['label']}, {h['doc']})" for h in hits}
-    answer = _CITATION.sub(lambda match: match.group(0) if match.group(0) in allowed else "", reply)
+    answer = _CITATION.sub("", reply)
+    answer = _PAGE_REFERENCE.sub("", answer)
+    answer = re.sub(r"\s*\(\s*\)", "", answer)
     answer = re.sub(r"[ \t]+([.,!?;:])", r"\1", re.sub(r"[ \t]{2,}", " ", answer)).strip()
     from_notes = bool(hits) and not answer.lower().startswith("not in your notes")
     return {"answer": answer, "from_notes": from_notes,

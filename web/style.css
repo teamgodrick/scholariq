@@ -147,6 +147,23 @@ button { font: inherit; }
 .spinner { display: inline-block; width: 13px; height: 13px; vertical-align: -2px; border: 2px solid var(--lav); border-right-color: transparent; border-radius: 50%; animation: spin .8s linear infinite; }
 .msg { max-width: 760px; padding: 12px 16px; border-radius: 12px; white-space: pre-wrap; margin-bottom: 10px; }
 .msg.user { margin-left: auto; background: var(--violet); } .msg.ai { background: var(--panel); border: 1px solid var(--line); }
+.answer-content { color: var(--text); line-height: 1.75; overflow-wrap: anywhere; }
+.answer-content > :first-child { margin-top: 0; }
+.answer-content > :last-child { margin-bottom: 0; }
+.answer-content p { margin: 0 0 12px; }
+.answer-content h3, .answer-content h4, .answer-content h5 { margin: 18px 0 7px; color: var(--lav); line-height: 1.35; }
+.answer-content h3 { font-size: 17px; } .answer-content h4, .answer-content h5 { font-size: 15px; }
+.answer-content strong { color: #fff; font-weight: 700; }
+.answer-list { margin: 8px 0 14px; padding-left: 24px; }
+.answer-list li { margin: 0 0 7px; padding-left: 3px; }
+.answer-list li::marker { color: var(--violet2); font-weight: 700; }
+.answer-meta { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 12px; }
+.answer-meta .chip, .answer-source-list .chip { margin: 0; }
+.answer-sources { margin-top: 14px; padding-top: 11px; border-top: 1px solid var(--line); }
+.answer-sources-label { display: block; margin-bottom: 6px; color: var(--muted); font-size: 11px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; }
+.answer-source-list { display: flex; flex-wrap: wrap; gap: 6px; }
+.answer-source-list .chip { max-width: 100%; overflow-wrap: anywhere; }
+.answer-actions { margin-top: 12px; }
 .chip { font-size: 12px; background: #08050f; border: 1px solid var(--line); color: var(--lav); padding: 3px 10px; border-radius: 99px; margin-right: 6px; display: inline-block; margin-top: 6px; }
 .flash { min-height: 160px; display: flex; align-items: center; justify-content: center; text-align: center; font-size: 20px; padding: 24px; }
 .ring { width: 190px; height: 190px; } .ring-num { fill: var(--text); font-size: 38px; font-weight: 700; } .ring-label { fill: var(--muted); font-size: 13px; }
